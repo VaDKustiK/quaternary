@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash
 from functools import wraps
 from datetime import datetime, timezone, timedelta
 import subprocess
+import sys
 
 app = Flask(__name__)
 
@@ -443,7 +444,7 @@ def admin_authors():
 def update_authors():
     try:
         result = subprocess.run(
-            ["python", "-m", "tools.authors_scraper"],
+            [sys.executable, "-m", "tools.author_scraper"],
             capture_output=True,
             text=True
         )

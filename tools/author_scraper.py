@@ -59,6 +59,31 @@ def parse_line(line: str):
     return authors, title
 
 
+def extract_content_lines(content_div):
+    """Split an issue's contents at <br> tags without separating <em> authors."""
+    lines = []
+    current = []
+
+    for node in content_div.children:
+        if getattr(node, "name", None) == "br":
+            line = re.sub(r"\s+", " ", "".join(current)).strip()
+            if line:
+                lines.append(line)
+            current = []
+            continue
+
+        if hasattr(node, "get_text"):
+            current.append(node.get_text("", strip=False))
+        else:
+            current.append(str(node))
+
+    line = re.sub(r"\s+", " ", "".join(current)).strip()
+    if line:
+        lines.append(line)
+
+    return lines
+
+
 def scrape_authors():
     logger.info(f"Requesting page: {BASE_URL}")
     resp = requests.get(BASE_URL, timeout=60)
@@ -79,6 +104,8 @@ def scrape_authors():
 
     blocks = soup.select("span.txt")
     logger.info(f"Found {len(blocks)} issue blocks to scan.")
+    if not blocks:
+        raise RuntimeError("The source page contained no issue blocks; refusing to clear authors.")
 
     for span in blocks:
         # --- Issue title + link ---
@@ -94,13 +121,14 @@ def scrape_authors():
         if not content_div:
             continue
 
-        lines = content_div.get_text("\n", strip=True).splitlines()
+        lines = extract_content_lines(content_div)
 
         for raw_line in lines:
             line = raw_line.strip()
             if not line:
                 continue
-            if line.lower().startswith(("содержание", "contents")):
+            line = re.sub(r"^(?:содержание|contents)\s*:?\s*", "", line, flags=re.IGNORECASE)
+            if not line:
                 continue
 
             authors, article_title = parse_line(line)
